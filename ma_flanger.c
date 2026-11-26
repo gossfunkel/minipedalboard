@@ -93,30 +93,49 @@ ma_result ma_flanger_process_pcm_frames (
                  at 48000fps, 48 frames behind at .5s
                  so of the 24000 played frames, 23,952 are absolutely unaligned
                  1 output frame per 500 input frames?
-     * buffer speed determined by depth
-     * buffer speed inversion point determined by rate
+     * buffer speed determined by depth and oscillator
+     * buffer speed inversion point determined by oscillator rate
 
-     use ma_resampler - it allows realtime resetting of ratio with ma_resampler_set_rate_ratio()
+     ma_resampler - it allows realtime resetting of ratio with ma_resampler_set_rate_ratio()
      or ma_linear_resampler_interpolate_frame_f32()
-     note: uses ma_mix_f32_fast
-     */
+     or just ma_mix_f32_fast()
+
+    e.g.:
+    time   :---------------------------------->
+    output : |   |   |   |   |   |   |   |   |
+    buffer : |   |  | ||| |  |   |  | ||| |  |
+                    -X- -X-         -X- -X-
+                    avg avg         avg avg
+
+    input frames are mixed in before and after output frames based on ratios set by params.
+    an LFO modifies how we index into the buffered frame data to delay it in time.
+    flangers usually have a feedback parameter (circular delay line)
+
+    => circular buffer access to ensure availability of phase-offset signal
+    => max memory required ~= max buffer phase offset frames * frame data size (channels * f32)
+    => interpolating input frames to output frames
+
+    */
     
     ma_uint32 hDepthMaxFrame = channels * secsToFrames(pFlanger->config.depth, pFlanger->config.sampleRate)/2;
     double period = 1. / (double)pFlanger->config.rate;
     double spf = 1. / (double)pFlanger->config.sampleRate;
     //float wetDry = 1.f - pFlanger->config.dryWet;
 
-
-    for (ma_uint32 iFrame = 0; iFrame < frameCount; iFrame++) {
+    ma_uint32 buff_pos;
+    for (ma_uint32 iFrame = 0; iFrame < frameCount; iFrame += channels) {
         for (ma_uint32 iChannel = 0; iChannel < channels; iChannel++) {
+            buff_pos = (iFrame + iChannel) % pFlanger->bufferSizeInFrames;
+            pFlanger->pBuffer[buff_pos] = pFramesInF32[iFrame + iChannel];
             pFramesOutF32[iChannel] = 
-                pFlanger->pBuffer[pFlanger->cursor * channels + iChannel] * pFlanger->config.dryWet
+                pFlanger->pBuffer[pFlanger->cursor * channels + iChannel] 
+                        * pFlanger->config.dryWet
                 + pFramesInF32[iChannel];// * wetDry;
-            pFlanger->pBuffer[pFlanger->cursor * channels + iChannel] = pFramesInF32[iChannel];
         }
         
         pFlanger->timer = fmod(pFlanger->timer + spf, period);
-        size_t delayFrames = (ma_uint32)(-cos(TAU * pFlanger->timer/period) * (double)hDepthMaxFrame) + hDepthMaxFrame;
+        size_t delayFrames = (ma_uint32)(-cos(TAU * pFlanger->timer/period) 
+                                        * (double)hDepthMaxFrame) + hDepthMaxFrame;
         pFlanger->currentDelayInFrames = (delayFrames <= 0) ? 1 : delayFrames;
         pFlanger->cursor = (pFlanger->cursor + 1) % pFlanger->currentDelayInFrames;
         //pFlanger->cursor = (pFlanger->cursor + 1) % pFlanger->bufferSizeInFrames;

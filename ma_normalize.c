@@ -136,7 +136,7 @@ ma_result ma_normalize_node_init(
 
 void ma_normalize_node_uninit(ma_normalize_node *pNormalizeNode, const ma_allocation_callbacks *pAllocationCallbacks) {
     if (pNormalizeNode == NULL) return;
-    ma_node_uninit(pNormalizeNode, pAllocationCallbacks);
+    ma_node_uninit(pNormalizeNode->baseNode, pAllocationCallbacks);
     ma_normalize_uninit(&pNormalizeNode->normalize, pAllocationCallbacks);
 }
 

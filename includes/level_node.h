@@ -62,6 +62,7 @@ protected:
 
 	PN_stdfloat _last_aspect_ratio;
 	CPT(TransformState) _aspect_ratio_transform;
+
 PUBLISHED:
 	// can we just get the engine and group from the MiniAudioManager?
 	LevelMeter(MiniAudioManager *mgr, LVecBase2 pos, float w = 25.f, float h = 100.f);
@@ -97,6 +98,7 @@ PUBLISHED:
 	INLINE double get_update_interval() const;
 
 	INLINE void update();
+
 protected:
 	virtual bool cull_callback(CullTraverser *trav, CullTraverserData &data);
 
@@ -116,7 +118,7 @@ public:
 
 private:
   static TypeHandle _type_handle;
-}
+};
 
 #include "level_node.I"
 

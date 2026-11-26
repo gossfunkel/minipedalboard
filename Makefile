@@ -1,4 +1,5 @@
 CFLAGS := -std=c99 -O2 -Iincludes -Wall -msse2 -mavx2 -lm
+CPPFLAGS := -std=c++17 -O2 -Iincludes -Wall
 CC := gcc
 
 all: miniaudio compress distort flanger norm level
@@ -29,6 +30,10 @@ repitch: miniaudio
 level: miniaudio
 	$(CC) -c ma_level_meter.c $(CFLAGS) -o ma_level_meter.o
 	$(CC) test_level_meter.c miniaudio.o ma_level_meter.o $(CFLAGS) -o test_level.exe
+
+level_node: miniaudio level
+	interrogate -module level_node -c -oc level_node.I -od level_node.in level_node.h
+	g++ level_node_igate.cxx $(CPPFLAGS) -o level_node.o
 
 clean:
 	rm miniaudio.o
