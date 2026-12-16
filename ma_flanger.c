@@ -6,6 +6,14 @@
 
 #define secsToFrames(seconds, sampleRate) (ma_uint32)((seconds) * (sampleRate))
 
+static __inline__ __attribute__((always_inline)) float ma_mix_f32_fast(float x, float y, float a)
+{
+    float r0 = (y - x);
+    float r1 = r0*a;
+    return x + r1;
+    /*return x + (y - x)*a;*/
+}
+
 static ma_node_vtable ma_flanger_node_vtable = {
     ma_flanger_node_process_pcm_frames,
     NULL,
@@ -142,7 +150,7 @@ ma_result ma_flanger_process_pcm_frames (
             pFlanger->playhead = (pFlanger->playhead+1) % pFlanger->bufferSizeInFrames;
             buff_mix = fmod(pFlanger->delay, spf);      // calculate position between frames
             delay_pos = fmod((pFlanger->playhead - floor(pFlanger->timer)), pFlanger->bufferSizeInFrames);
-            pFramesOutF32[iChannel] = ma_mix_f32(  // interpolate delayed frames
+            pFramesOutF32[iChannel] = ma_mix_f32_fast(  // interpolate delayed frames
                     pFlanger->pBuffer[delay_pos],
                     pFlanger->pBuffer[(delay_pos+1)%pFlanger->bufferSizeInFrames],
                     buff_mix) 
