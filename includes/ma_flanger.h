@@ -18,10 +18,11 @@ typedef struct {
 
 typedef struct {
     ma_flanger_config config;
-    ma_uint32 cursor;
+    ma_uint32 playhead;
+    double delay;
     double timer;
     ma_uint32 bufferSizeInFrames;
-    ma_uint32 currentDelayInFrames;
+    //ma_uint32 currentDelayInFrames;
     float *pBuffer;
 } ma_flanger;
 

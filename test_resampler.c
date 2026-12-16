@@ -15,6 +15,8 @@
 // 		`ma_resampler_get_output_latency()`."
 
 int main() {
+    // TODO create audio source stream here
+
     ma_resampler_config config = ma_resampler_config_init(
         ma_format_f32,
         2,

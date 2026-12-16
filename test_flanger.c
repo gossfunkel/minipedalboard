@@ -51,16 +51,16 @@ int main() {
     ma_sound_start(&sound);
 
     bool flange_bypassed = false;
-    bool shouldClose = false;
-    char inLine[64];
+    bool should_close = false;
+    char input_str[64];
 
     printf("Initialised. Type '?' for commands.\n");
 
-    while (!shouldClose) {
+    while (!should_close) {
         fflush(stdin);
         printf("> ");
-        fgets(inLine, sizeof inLine, stdin);
-        if (strchr(inLine, '?') == inLine) {
+        fgets(input_str, sizeof input_str, stdin);
+        if (strchr(input_str, '?') == input_str) {
             printf("==== Node Tester application.\n-- Flanger node\n");
             printf("\t'toggle' - bypass node\n");
             printf("\t'drywet [x]' - set dry/wet to x (floating point value in range 0.0 - 1.0)\n");
@@ -68,7 +68,7 @@ int main() {
             printf("\t'depth [x]' - set depth of flanging to x (floating point value in range -%f - %f)\n", MIN_DELAY, MAX_DELAY);
             printf("\t'EXIT' - close the application\n");
             printf("==========\n");
-        } else if (strstr(inLine,"toggle") == inLine) {
+        } else if (strstr(input_str,"toggle") == input_str) {
             if (flange_bypassed) {
                 printf("Enabling flanger node...\n");
                 if (ma_node_attach_output_bus(&sound, 0, &flange_node, 0) != MA_SUCCESS) {
@@ -85,18 +85,18 @@ int main() {
                 printf("Flanger node disabled.\n");
             }
             flange_bypassed = !flange_bypassed;
-        } else if (strstr(inLine, "drywet") == inLine) {
-            ma_flanger_set_dry_wet(&flange_node.flanger, atof(inLine + 7));
+        } else if (strstr(input_str, "drywet") == input_str) {
+            ma_flanger_set_dry_wet(&flange_node.flanger, atof(input_str + 7));
             printf("Dry/wet mix is now: %f\n", ma_flanger_get_dry_wet(&flange_node.flanger));
-        } else if (strstr(inLine, "rate") == inLine) {
-            ma_flanger_set_rate(&flange_node.flanger, atof(inLine + 5));
+        } else if (strstr(input_str, "rate") == input_str) {
+            ma_flanger_set_rate(&flange_node.flanger, atof(input_str + 5));
             printf("Rate is now: %f\n", ma_flanger_get_rate(&flange_node.flanger));
-        } else if (strstr(inLine, "depth") == inLine) {
-            ma_flanger_set_depth(&flange_node.flanger, atof(inLine + 6));
+        } else if (strstr(input_str, "depth") == input_str) {
+            ma_flanger_set_depth(&flange_node.flanger, atof(input_str + 6));
             printf("Depth is now: %f\n", ma_flanger_get_depth(&flange_node.flanger));
-        } else if (strstr(inLine,"EXIT\n") == inLine) {
+        } else if (strstr(input_str,"EXIT\n") == input_str) {
             printf("Shutting down...\n");
-            shouldClose = true;
+            should_close = true;
         } else {
             printf("Unrecognised command. Enter '?' for help.\n");
         }

@@ -47,9 +47,10 @@ ma_result ma_flanger_init (
 
     pFlanger->config = *pConfig;
     pFlanger->bufferSizeInFrames = secsToFrames(MAX_DELAY, pConfig->sampleRate);
-    pFlanger->cursor = 0;
+    pFlanger->delay = 0.;
     pFlanger->timer = 0.;
-    pFlanger->currentDelayInFrames = 1;
+    pFlanger->playhead = 0;
+    //pFlanger->currentDelayInFrames = 1;
 
     pFlanger->pBuffer = 
         (float *)ma_malloc((size_t)(pFlanger->bufferSizeInFrames * 
@@ -98,49 +99,62 @@ ma_result ma_flanger_process_pcm_frames (
 
      ma_resampler - it allows realtime resetting of ratio with ma_resampler_set_rate_ratio()
      or ma_linear_resampler_interpolate_frame_f32()
-     or just ma_mix_f32_fast()
+     or just ma_mix_f32_fast() which uses SIMD instruction sets if available
 
     e.g.:
     time   :---------------------------------->
-    output : |   |   |   |   |   |   |   |   |
-    buffer : |   |  | ||| |  |   |  | ||| |  |
-                    -X- -X-         -X- -X-
-                    avg avg         avg avg
+    input frames   : |   |   |   |   |   |   |   |   |
+    delayed frames : |   |  | ||| |  |   |  | ||| |  |
+                            -X- -X-         -X- -X-
+                            avg avg         avg avg
 
     input frames are mixed in before and after output frames based on ratios set by params.
-    an LFO modifies how we index into the buffered frame data to delay it in time.
     flangers usually have a feedback parameter (circular delay line)
 
-    => circular buffer access to ensure availability of phase-offset signal
+    => circular buffer access to ensure availability of phase-offset signal (basically means that
+        samples 'expire' every tick but we don't need to move them all down the array every time)
     => max memory required ~= max buffer phase offset frames * frame data size (channels * f32)
-    => interpolating input frames to output frames
+    => interpolating input frames to output frames via the miniaudio procedures for resampling,
+        so the buffer just stores the unprocessed input data and the effect uses that to 
+        calculate the samples needed for the window processed. LFO controls rate ratio.
+    => HOWEVER can we not just use the LFO to decide how to index into the buffered frame data 
+        instead of resampling? This is a time-invariant approach, meaning the only memory we need 
+        between windows is the circular buffer, not any part of the recent (interpolated / 
+        resampled) signal. 
+
+    The hotloop:
+        1) read input signal and write it to oldest frame in buffer
+        2) read frames from the buffer and interpolate to get the resampled delayed sample
+        3) mix the delayed signal with the input signal and write to output
 
     */
     
-    ma_uint32 hDepthMaxFrame = channels * secsToFrames(pFlanger->config.depth, pFlanger->config.sampleRate)/2;
-    double period = 1. / (double)pFlanger->config.rate;
+    //ma_uint32 hDepthMaxFrame = channels * secsToFrames(pFlanger->config.depth, pFlanger->config.sampleRate)/2;
+    double half_period = .5 / (double)pFlanger->config.rate;
     double spf = 1. / (double)pFlanger->config.sampleRate;
     //float wetDry = 1.f - pFlanger->config.dryWet;
 
-    ma_uint32 buff_pos;
+    float buff_mix;
+    unsigned int delay_pos;
     for (ma_uint32 iFrame = 0; iFrame < frameCount; iFrame += channels) {
         for (ma_uint32 iChannel = 0; iChannel < channels; iChannel++) {
-            buff_pos = (iFrame + iChannel) % pFlanger->bufferSizeInFrames;
-            pFlanger->pBuffer[buff_pos] = pFramesInF32[iFrame + iChannel];
-            pFramesOutF32[iChannel] = 
-                pFlanger->pBuffer[pFlanger->cursor * channels + iChannel] 
-                        * pFlanger->config.dryWet
+            pFlanger->pBuffer[pFlanger->playhead] = pFramesInF32[iFrame + iChannel];
+            pFlanger->playhead = (pFlanger->playhead+1) % pFlanger->bufferSizeInFrames;
+            buff_mix = fmod(pFlanger->delay, spf);      // calculate position between frames
+            delay_pos = fmod((pFlanger->playhead - floor(pFlanger->timer)), pFlanger->bufferSizeInFrames);
+            pFramesOutF32[iChannel] = ma_mix_f32(  // interpolate delayed frames
+                    pFlanger->pBuffer[delay_pos],
+                    pFlanger->pBuffer[(delay_pos+1)%pFlanger->bufferSizeInFrames],
+                    buff_mix) 
+                * pFlanger->config.dryWet
                 + pFramesInF32[iChannel];// * wetDry;
         }
-        
-        pFlanger->timer = fmod(pFlanger->timer + spf, period);
-        size_t delayFrames = (ma_uint32)(-cos(TAU * pFlanger->timer/period) 
-                                        * (double)hDepthMaxFrame) + hDepthMaxFrame;
-        pFlanger->currentDelayInFrames = (delayFrames <= 0) ? 1 : delayFrames;
-        pFlanger->cursor = (pFlanger->cursor + 1) % pFlanger->currentDelayInFrames;
-        //pFlanger->cursor = (pFlanger->cursor + 1) % pFlanger->bufferSizeInFrames;
-        pFramesInF32 += channels;
-        pFramesOutF32 += channels;
+        // FIXME delay parameterised on pFlanger rate and depth
+        pFlanger->timer += spf;
+        //half_period = .5 / (double)pFlanger->config.rate;
+        pFlanger->delay = half_period + half_period * sin(pFlanger->timer);
+        //size_t delayFrames = (ma_uint32)(-cos(TAU * pFlanger->timer/period) 
+        //                                * (double)hDepthMaxFrame) + hDepthMaxFrame;
     }
 
     return MA_SUCCESS;
