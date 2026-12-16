@@ -147,20 +147,20 @@ ma_result ma_flanger_process_pcm_frames (
     for (ma_uint32 iFrame = 0; iFrame < frameCount; iFrame += channels) {
         for (ma_uint32 iChannel = 0; iChannel < channels; iChannel++) {
             pFlanger->pBuffer[pFlanger->playhead] = pFramesInF32[iFrame + iChannel];
-            pFlanger->playhead = (pFlanger->playhead+1) % pFlanger->bufferSizeInFrames;
+            pFlanger->playhead = (pFlanger->playhead+1) % (channels * pFlanger->bufferSizeInFrames);
             buff_mix = fmod(pFlanger->delay, spf);      // calculate position between frames
-            delay_pos = fmod((pFlanger->playhead - floor(pFlanger->timer)), pFlanger->bufferSizeInFrames);
+            delay_pos = fmod((pFlanger->playhead - channels * floor(pFlanger->timer)), pFlanger->bufferSizeInFrames);
             pFramesOutF32[iChannel] = ma_mix_f32_fast(  // interpolate delayed frames
                     pFlanger->pBuffer[delay_pos],
-                    pFlanger->pBuffer[(delay_pos+1)%pFlanger->bufferSizeInFrames],
+                    pFlanger->pBuffer[(delay_pos+channels) % (channels * pFlanger->bufferSizeInFrames)],
                     buff_mix) 
                 * pFlanger->config.dryWet
-                + pFramesInF32[iChannel];// * wetDry;
+                + pFramesInF32[iFrame + iChannel];// * wetDry;
         }
         // FIXME delay parameterised on pFlanger rate and depth
         pFlanger->timer += spf;
         //half_period = .5 / (double)pFlanger->config.rate;
-        pFlanger->delay = half_period + half_period * sin(pFlanger->timer);
+        pFlanger->delay = fmod(half_period + half_period * sin(pFlanger->timer), pFlanger->config.rate);
         //size_t delayFrames = (ma_uint32)(-cos(TAU * pFlanger->timer/period) 
         //                                * (double)hDepthMaxFrame) + hDepthMaxFrame;
     }
