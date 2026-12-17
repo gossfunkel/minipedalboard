@@ -40,7 +40,8 @@ ma_result ma_flanger_process_pcm_frames(
     ma_flanger *pFlanger,
     void *pFramesOut,
     const void *pFramesIn,
-    ma_uint32 frameCount
+    ma_uint32 framesToProc,
+    ma_uint32 *pFrameCountOut
 );
 
 // NODE:
